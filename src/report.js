@@ -85,31 +85,42 @@ async function coinId(mint) {
   return c;
 }
 
-/** Coingecko USD price closest to a unix time (5-minute data for the last day, hourly up to 90 days). */
+/**
+ * Coingecko USD price closest to a unix time.
+ * Listed coins (SOL, USDC, JUP...): aggregated market chart across all venues.
+ * Long-tail tokens that are not listed: minute OHLCV of the token's deepest Solana pool.
+ */
 async function priceAt(mint, unix) {
-  if (config.cgKey) {
-    // Onchain path: minute OHLCV of the token's deepest pool.
+  const c = await coinId(mint);
+  // Aggregated chart: 5-minute points for the last day, hourly before that. A point
+  // more than 10 minutes from the swap is too coarse to measure slippage, so with a
+  // key the pool's minute candle is preferred and the chart point is only a fallback.
+  let chart = null;
+  if (c?.id) {
     try {
-      const pools = await cg(`/onchain/networks/solana/tokens/${mint}/pools?page=1`, { ttl: 600_000 });
-      const pool = pools.data?.data?.sort((a, b) => Number(b.attributes.reserve_in_usd) - Number(a.attributes.reserve_in_usd))[0];
-      if (pool) {
-        const baseIsToken = pool.relationships?.base_token?.data?.id === `solana_${mint}`;
-        const r = await cg(`/onchain/networks/solana/pools/${pool.attributes.address}/ohlcv/minute?aggregate=1&before_timestamp=${unix + 60}&limit=3&currency=usd&token=${baseIsToken ? 'base' : 'quote'}`, { ttl: 3_600_000 });
-        const list = r.data?.data?.attributes?.ohlcv_list || [];
-        if (list.length) {
-          const best = list.reduce((a, b) => (Math.abs(b[0] - unix) < Math.abs(a[0] - unix) ? b : a));
-          return { usd: Number(best[4]), at: best[0], source: r.source, kind: 'pool minute close' };
-        }
+      const r = await cg(`/coins/${c.id}/market_chart/range?vs_currency=usd&from=${unix - 3600}&to=${unix + 3600}`, { ttl: 3_600_000 });
+      const pts = r.data?.prices || [];
+      if (pts.length) {
+        const best = pts.reduce((a, b) => (Math.abs(b[0] / 1000 - unix) < Math.abs(a[0] / 1000 - unix) ? b : a));
+        chart = { usd: best[1], at: Math.round(best[0] / 1000), source: r.source, kind: 'aggregated market chart' };
+        if (Math.abs(chart.at - unix) <= 600) return chart;
       }
     } catch { /* fall back below */ }
   }
-  const c = await coinId(mint);
-  if (!c?.id) return null;
-  const r = await cg(`/coins/${c.id}/market_chart/range?vs_currency=usd&from=${unix - 3600}&to=${unix + 3600}`, { ttl: 3_600_000 });
-  const pts = r.data?.prices || [];
-  if (!pts.length) return null;
-  const best = pts.reduce((a, b) => (Math.abs(b[0] / 1000 - unix) < Math.abs(a[0] / 1000 - unix) ? b : a));
-  return { usd: best[1], at: Math.round(best[0] / 1000), source: r.source, kind: 'market chart' };
+  if (!config.cgKey) return chart;
+  try {
+    const pools = await cg(`/onchain/networks/solana/tokens/${mint}/pools?page=1`, { ttl: 600_000 });
+    const pool = (pools.data?.data || []).sort((a, b) => Number(b.attributes.reserve_in_usd) - Number(a.attributes.reserve_in_usd))[0];
+    if (!pool) return chart;
+    const baseIsToken = pool.relationships?.base_token?.data?.id === `solana_${mint}`;
+    const r = await cg(`/onchain/networks/solana/pools/${pool.attributes.address}/ohlcv/minute?aggregate=1&before_timestamp=${unix + 60}&limit=3&currency=usd&token=${baseIsToken ? 'base' : 'quote'}`, { ttl: 3_600_000 });
+    const list = r.data?.data?.attributes?.ohlcv_list || [];
+    if (!list.length) return chart;
+    const best = list.reduce((a, b) => (Math.abs(b[0] - unix) < Math.abs(a[0] - unix) ? b : a));
+    return { usd: Number(best[4]), at: best[0], source: r.source, kind: 'pool minute close' };
+  } catch {
+    return chart;
+  }
 }
 
 export async function buildReport(wallet, { limit = 25, onProgress = () => {} } = {}) {

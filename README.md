@@ -16,8 +16,8 @@ Traders see the network fee, but not what the fill cost them against the market.
 1. Reads the wallet's recent transactions from Solana RPC.
 2. Finds swaps from the wallet's own balance changes: one token out, one token in. Native SOL and wrapped SOL count as SOL; the network fee is taken out.
 3. Prices both sides at the swap's block time with Coingecko:
-   - long-tail tokens: minute OHLCV of the token's deepest Solana pool;
-   - listed coins without a key: 5-minute market chart.
+   - listed coins: Coingecko's aggregated market chart when it has a point within 10 minutes of the swap (5-minute data for the last day);
+   - otherwise, and for long-tail tokens (needs a key): minute OHLCV of the token's deepest Solana pool.
 4. Hidden cost = USD value sold − USD value received. Positive means the fill was worse than market.
 5. Totals volume, hidden cost and its share of volume, and lists the worst fills.
 
@@ -40,7 +40,7 @@ The public Solana RPC limits `getTransaction` heavily. For more than a few swaps
 - `/onchain/networks/solana/tokens/{address}/pools`: finds the token's deepest pool.
 - `/onchain/networks/solana/pools/{pool}/ohlcv/minute`: market price at the minute of the swap (close of the nearest candle).
 - `/onchain/networks/solana/tokens/{address}`: symbol of long-tail tokens.
-- `/coins/solana/contract/{address}` and `/coins/{id}/market_chart/range`: price of listed coins when no key is set.
+- `/coins/solana/contract/{address}` and `/coins/{id}/market_chart/range`: aggregated price of listed coins.
 
 Each row links the exact Coingecko requests behind its numbers. Data is shown with "Data by Coingecko API" attribution.
 
