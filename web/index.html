@@ -50,6 +50,7 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const f = (x, d = 2) => x == null ? 'n/a' : Number(x).toLocaleString('en-US', { maximumFractionDigits: d });
+const usd = (x) => x == null ? 'n/a' : (x < 0 ? '-$' : '$') + f(Math.abs(x));
 
 $('#connect').onclick = async () => {
   const p = window.phantom?.solana || window.solana;
@@ -74,15 +75,15 @@ function render(r) {
     <td>${new Date(s.time*1000).toLocaleString()}</td>
     <td class="r">${f(s.sold.amount,6)} ${esc(s.soldSymbol)}</td>
     <td class="r">${f(s.bought.amount,6)} ${esc(s.boughtSymbol)}</td>
-    <td class="r">${s.priced ? '$' + f(s.soldUsd) : '—'}</td>
-    <td class="r ${s.priced ? (s.costUsd > 0 ? 'pos' : 'neg') : ''}">${s.priced ? '$' + f(s.costUsd) : 'not priced'}</td>
+    <td class="r">${s.priced ? usd(s.soldUsd) : '—'}</td>
+    <td class="r ${s.priced ? (s.costUsd > 0 ? 'pos' : 'neg') : ''}">${s.priced ? usd(s.costUsd) : 'not priced'}</td>
     <td class="r ${s.priced ? (s.costPct > 0 ? 'pos' : 'neg') : ''}">${s.priced ? f(s.costPct,3) + '%' : ''}</td>
     <td>${(s.sources||[]).map((u,i) => `<a href="${esc(u)}" target="_blank" rel="noopener">[${i+1}]</a>`).join(' ')}</td></tr>`).join('');
   $('#out').innerHTML = `
     <div class="card"><div class="tiles">
       <div class="tile"><small>Swaps priced</small><b>${S.swapsPriced} / ${S.swapsFound}</b></div>
-      <div class="tile"><small>Volume</small><b>$${f(S.volumeUsd)}</b></div>
-      <div class="tile"><small>Hidden cost</small><b class="${S.hiddenCostUsd > 0 ? 'pos' : 'neg'}">$${f(S.hiddenCostUsd)}</b></div>
+      <div class="tile"><small>Volume</small><b>${usd(S.volumeUsd)}</b></div>
+      <div class="tile"><small>Hidden cost</small><b class="${S.hiddenCostUsd > 0 ? 'pos' : 'neg'}">${usd(S.hiddenCostUsd)}</b></div>
       <div class="tile"><small>Hidden cost, % of volume</small><b>${f(S.hiddenCostPct,3)}%</b></div>
     </div><p class="muted">${esc(r.method)} Network fees: ${f(S.networkFeesSol,6)} SOL.</p></div>
     <div class="card table"><table>
