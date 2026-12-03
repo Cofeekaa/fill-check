@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from '../src/deps.js';
 import { buildReport } from '../src/report.js';
+import { allow } from './ratelimit.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const isAddr = (s) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s || '');
@@ -15,7 +16,9 @@ createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     return res.end(readFileSync(join(here, 'index.html')));
   }
+  if (u.pathname === '/healthz') { res.writeHead(200); return res.end('ok'); }
   if (u.pathname === '/api/report') {
+    if (!allow(req, 4)) { res.writeHead(429); return res.end('Too many reports, wait a minute.'); }
     const wallet = u.searchParams.get('wallet');
     const limit = Math.min(Number(u.searchParams.get('limit')) || 10, 50);
     if (!isAddr(wallet)) { res.writeHead(400); return res.end('bad wallet'); }
