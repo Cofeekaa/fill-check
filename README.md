@@ -5,6 +5,8 @@ Fill Check reads a wallet's recent swaps from Solana and compares each fill with
 
 Built for the Coingecko × Superteam **Long Tail** hackathon, Trading & Financial Markets track. Built from 1 December 2026.
 
+**Live demo: https://fill-check.onrender.com** (free instance: the first load after a quiet period takes up to a minute)
+
 ![Report](docs/screenshots/report.png)
 
 ## The problem
