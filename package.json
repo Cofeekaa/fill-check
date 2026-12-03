@@ -1,0 +1,9 @@
+{
+  "name": "fill-check",
+  "version": "0.1.0",
+  "description": "Execution-quality report for a Solana wallet: each swap vs Coingecko market price at that moment, total hidden cost.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": { "report": "node src/cli.js" }
+}

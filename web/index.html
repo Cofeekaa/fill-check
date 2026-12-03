@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fill Check</title>
+<style>
+  :root { --bg:#0e1116; --card:#161b22; --line:#2a313c; --text:#e6edf3; --muted:#8b949e; --ok:#2ea043; --warn:#d29922; --bad:#f85149; --accent:#7c5cff; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif }
+  main { max-width:980px; margin:0 auto; padding:24px 16px 60px }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap }
+  h1 { font-size:22px; margin:0 } h1 span { display:block; color:var(--muted); font-weight:400; font-size:15px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-top:16px }
+  form { display:grid; grid-template-columns:1fr 90px 120px; gap:10px }
+  @media (max-width:640px) { form { grid-template-columns:1fr 1fr } }
+  input { width:100%; padding:10px; border-radius:8px; border:1px solid var(--line); background:#0d1117; color:var(--text); font-size:15px }
+  button { padding:10px 14px; border-radius:8px; border:0; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; font-size:15px }
+  button.secondary { background:transparent; border:1px solid var(--line); color:var(--text) }
+  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:10px }
+  @media (max-width:640px) { .tiles { grid-template-columns:1fr 1fr } }
+  .tile { background:#0d1117; border:1px solid var(--line); border-radius:10px; padding:12px }
+  .tile b { display:block; font-size:22px; font-variant-numeric:tabular-nums } .tile small { color:var(--muted) }
+  .table { overflow-x:auto }
+  table { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums }
+  th, td { text-align:left; padding:8px 6px; border-top:1px solid var(--line); white-space:nowrap }
+  th { color:var(--muted); font-weight:500 } td.r, th.r { text-align:right }
+  .pos { color:var(--bad) } .neg { color:var(--ok) } .muted { color:var(--muted); font-size:13px }
+  a { color:#58a6ff }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>🧾 Fill Check <span>What your Solana swaps really cost vs the market price at that minute</span></h1>
+    <button class="secondary" id="connect">Use my Phantom wallet</button>
+  </header>
+  <div class="card">
+    <form id="f">
+      <input name="wallet" placeholder="Solana wallet address" required>
+      <input name="limit" value="10" inputmode="numeric" title="Swaps to scan">
+      <button>Build report</button>
+    </form>
+    <p class="muted" id="status">Reads the wallet's own swaps from Solana and prices both sides with Coingecko at the swap time.</p>
+  </div>
+  <div id="out"></div>
+  <p class="muted">Market prices: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by Coingecko API</a> · Transactions: Solana RPC. Not financial advice.</p>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const f = (x, d = 2) => x == null ? 'n/a' : Number(x).toLocaleString('en-US', { maximumFractionDigits: d });
+
+$('#connect').onclick = async () => {
+  const p = window.phantom?.solana || window.solana;
+  if (!p?.isPhantom) return window.open('https://phantom.app/', '_blank');
+  const r = await p.connect();
+  $('input[name=wallet]').value = r.publicKey.toString();
+};
+
+$('#f').onsubmit = (e) => {
+  e.preventDefault();
+  const { wallet, limit } = Object.fromEntries(new FormData(e.target));
+  $('#out').innerHTML = '';
+  const es = new EventSource(`/api/report?wallet=${encodeURIComponent(wallet)}&limit=${encodeURIComponent(limit)}`);
+  es.addEventListener('progress', (m) => { $('#status').textContent = JSON.parse(m.data); });
+  es.addEventListener('fail', (m) => { $('#status').textContent = 'Error: ' + JSON.parse(m.data); es.close(); });
+  es.addEventListener('report', (m) => { es.close(); render(JSON.parse(m.data)); $('#status').textContent = 'Done.'; });
+};
+
+function render(r) {
+  const S = r.summary;
+  const rows = r.swaps.map(s => `<tr>
+    <td>${new Date(s.time*1000).toLocaleString()}</td>
+    <td class="r">${f(s.sold.amount,6)} ${esc(s.soldSymbol)}</td>
+    <td class="r">${f(s.bought.amount,6)} ${esc(s.boughtSymbol)}</td>
+    <td class="r">${s.priced ? '$' + f(s.soldUsd) : '—'}</td>
+    <td class="r ${s.priced ? (s.costUsd > 0 ? 'pos' : 'neg') : ''}">${s.priced ? '$' + f(s.costUsd) : 'not priced'}</td>
+    <td class="r ${s.priced ? (s.costPct > 0 ? 'pos' : 'neg') : ''}">${s.priced ? f(s.costPct,3) + '%' : ''}</td>
+    <td>${(s.sources||[]).map((u,i) => `<a href="${esc(u)}" target="_blank" rel="noopener">[${i+1}]</a>`).join(' ')}</td></tr>`).join('');
+  $('#out').innerHTML = `
+    <div class="card"><div class="tiles">
+      <div class="tile"><small>Swaps priced</small><b>${S.swapsPriced} / ${S.swapsFound}</b></div>
+      <div class="tile"><small>Volume</small><b>$${f(S.volumeUsd)}</b></div>
+      <div class="tile"><small>Hidden cost</small><b class="${S.hiddenCostUsd > 0 ? 'pos' : 'neg'}">$${f(S.hiddenCostUsd)}</b></div>
+      <div class="tile"><small>Hidden cost, % of volume</small><b>${f(S.hiddenCostPct,3)}%</b></div>
+    </div><p class="muted">${esc(r.method)} Network fees: ${f(S.networkFeesSol,6)} SOL.</p></div>
+    <div class="card table"><table>
+      <tr><th>Time</th><th class="r">Sold</th><th class="r">Bought</th><th class="r">Value sold</th><th class="r">Cost vs market</th><th class="r">%</th><th>Sources</th></tr>
+      ${rows}</table>
+      <p class="muted"><a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by Coingecko API</a></p></div>`;
+}
+</script>
+</body>
+</html>
